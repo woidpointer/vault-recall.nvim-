@@ -1,0 +1,161 @@
+*vault-recall.txt*    Review Obsidian flashcards in Neovim
+
+==============================================================================
+CONTENTS                                                *vault-recall-contents*
+
+  1. Introduction ............................ |vault-recall|
+  2. Usage ................................... |:VaultRecall|
+  3. Card format ............................. |vault-recall-format|
+  4. Options ................................. |vault-recall-options|
+  5. Vault path .............................. |vault-recall-vault|
+  6. Limits .................................. |vault-recall-limits|
+  7. Credits ................................. |vault-recall-credits|
+
+==============================================================================
+1. INTRODUCTION                                                 *vault-recall*
+
+vault-recall.nvim reviews the flashcards of an Obsidian vault in Neovim. It
+reads and writes the card format and the schedule data of the Obsidian plugin
+obsidian-spaced-repetition. You can review the same cards in Neovim and in
+Obsidian.
+
+Requirements: Neovim 0.10 or newer. Optional: `rg` (ripgrep) for a faster
+scan, obsidian.nvim to get the vault path.
+
+Run |:checkhealth| `vault-recall` to check the setup.
+
+==============================================================================
+2. USAGE                                                         *:VaultRecall*
+
+:VaultRecall
+    Collects all due cards of the vault and opens a window with the first
+    question.
+
+Keys in the window (see |vault-recall-options| to change them):
+
+    <Space>   Show the answer
+    0         Again: the card comes back at the end of this session
+    1         Hard
+    2         Good
+    3         Easy
+    e         Close the window and open the note at the card
+    q         Close the window
+
+The rating keys work after you show the answer. After each rating the plugin
+writes the new schedule into the note and saves it.
+
+The plugin defines no global key map. Example for lazy.nvim: >lua
+    {
+      "woidpointer/vault-recall.nvim",
+      cmd = "VaultRecall",
+      keys = { { "<leader>vr", "<cmd>VaultRecall<cr>", desc = "Vault recall" } },
+      opts = {},
+    }
+<
+==============================================================================
+3. CARD FORMAT                                           *vault-recall-format*
+
+A note takes part when it has the tag `#flashcards` or a sub-tag such as
+`#flashcards/git`, in the text or in the frontmatter `tags` list.
+
+Single-line card: >markdown
+    What does git rebase do?::It moves commits onto a new base
+<
+Multi-line card. The `?` stands alone on its line. An empty line ends the
+card: >markdown
+    Which HTTP methods are idempotent?
+    ?
+    GET, PUT, DELETE
+<
+Schedule comment. The plugin writes it on the line after the card: >markdown
+    <!--SR:!2026-12-13,25,250-->
+<
+The values are the due date, the interval in days, and the ease.
+
+                                                      *vault-recall-formatter*
+Prettier with `proseWrap: "always"` joins the lines of a paragraph, so the
+`?` line moves into the question line. Use an end marker instead:
+
+1. Set `multiline_end_marker = "+++"`. In obsidian-spaced-repetition, set the
+   same value in `multilineCardEndMarker`.
+2. End the question with a backslash (a Markdown hard line break).
+3. Put an empty line after the `?` and before the `+++`.
+>markdown
+    What does the root span do?\
+    ?
+
+    - It gets a new trace ID
+    - It makes the sampling decision
+
+    +++
+<
+Empty lines inside the answer are allowed. An empty line before the `?` ends
+the block. Prettier wraps long lines, so keep `::` cards short.
+
+==============================================================================
+4. OPTIONS                                              *vault-recall-options*
+
+Call `require("vault-recall").setup()` with a table. All keys are optional.
+The defaults: >lua
+    {
+      vault = nil,
+      tags = { "#flashcards" },
+      ignore = { ".obsidian", ".trash" },
+      include_new = true,
+      comment_on_same_line = false,
+      multiline_end_marker = "",
+      scheduling = {
+        base_ease = 250,
+        lapses_interval_change = 0.5,
+        easy_bonus = 1.3,
+        maximum_interval = 36525,
+        load_balance = true,
+      },
+      keys = {
+        reveal = "<Space>", again = "0", hard = "1", good = "2",
+        easy = "3", edit = "e", quit = "q",
+      },
+      window = { width = 0.6, height = 0.6, border = "rounded" },
+    }
+<
+vault                   Path of the vault. `nil`: use obsidian.nvim.
+tags                    Tags that mark a note with cards.
+ignore                  Folders in the vault to skip.
+include_new             Also review cards without a schedule.
+comment_on_same_line    Write the schedule at the end of the card line.
+multiline_end_marker    Line that ends a `?` card. `""`: an empty line ends
+                        it. See |vault-recall-formatter|.
+scheduling              Values of the formula. Use the same values as in
+                        obsidian-spaced-repetition.
+keys                    Keys in the review window.
+window                  Size as a fraction of the editor, and the border.
+
+==============================================================================
+5. VAULT PATH                                             *vault-recall-vault*
+
+The plugin takes the vault path in this order:
+
+1. The `vault` option.
+2. The current workspace of obsidian.nvim (`Obsidian.dir`). After
+   `:Obsidian workspace` the next |:VaultRecall| uses the new vault.
+3. Otherwise |:VaultRecall| shows an error.
+
+==============================================================================
+6. LIMITS                                                *vault-recall-limits*
+
+- The plugin reviews `::` and `?` cards only. It finds reversed cards (`:::`,
+  `??`) and cloze cards (`==text==`) and leaves them unchanged.
+- It skips cards whose schedule is in a callout or uses the FSRS format.
+- It supports the storage "in notes" only, not the schedule files.
+- It does not write to a note with unsaved changes in a buffer, or when the
+  schedule in the note changed since the scan. The end message counts such
+  cards as "not written".
+
+==============================================================================
+7. CREDITS                                              *vault-recall-credits*
+
+The card format, the schedule comment, and the scheduling formula come from
+obsidian-spaced-repetition by Stephen Mwangi (MIT license):
+https://github.com/st3v3nmw/obsidian-spaced-repetition
+
+ vim:tw=78:ts=8:ft=help:norl:

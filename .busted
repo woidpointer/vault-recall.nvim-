@@ -1,0 +1,10 @@
+return {
+  _all = {
+    lua = ".rocks/bin/nlua",
+    lpath = "lua/?.lua;lua/?/init.lua;tests/?.lua",
+  },
+  default = {
+    ROOT = { "tests" },
+    pattern = "_spec",
+  },
+}

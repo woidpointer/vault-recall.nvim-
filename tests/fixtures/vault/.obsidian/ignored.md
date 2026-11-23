@@ -1,0 +1,3 @@
+#flashcards
+
+Ignored::Card
