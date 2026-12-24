@@ -236,3 +236,61 @@ describe("parser.parse with an end marker", function()
     assert.are.equal("Long question\nend", c.question)
   end)
 end)
+
+describe("parser.parse with tags", function()
+  local TAGS = { "#flashcards" }
+
+  local function topics(text)
+    local out = {}
+    for _, c in ipairs(parser.parse(text, { tags = TAGS })) do
+      out[#out + 1] = c.topics
+    end
+    return out
+  end
+
+  it("gives no topics without the tags option", function()
+    assert.is_nil(parser.parse("#flashcards\n\nQ::A\n")[1].topics)
+  end)
+
+  it("takes the frontmatter tags", function()
+    local text = "---\ntags:\n  - notes\n  - flashcards/otel\n---\nQ::A\n"
+    assert.are.same({ { "flashcards/otel" } }, topics(text))
+  end)
+
+  it("takes the last tag line before the card", function()
+    local text = "---\ntags: [flashcards/a]\n---\nQ1::A1\n\n#flashcards/b\n\nQ2::A2\n\n#flashcards/c\nQ3::A3\n"
+    assert.are.same({ { "flashcards/a" }, { "flashcards/b" }, { "flashcards/c" } }, topics(text))
+  end)
+
+  it("takes all flashcard tags of one line", function()
+    local text = "#flashcards/a #other #flashcards/b\n\nQ::A\n"
+    assert.are.same({ { "flashcards/a", "flashcards/b" } }, topics(text))
+  end)
+
+  it("gives a tag at the start of the question precedence", function()
+    local text = "#flashcards/a\n\n#flashcards/b Q1::A1\n\nQ2::A2\n"
+    assert.are.same({ { "flashcards/b" }, { "flashcards/a" } }, topics(text))
+  end)
+
+  it("ignores a tag inside a card for the next cards", function()
+    local text = "#flashcards/a\n\nQ1::A1 #flashcards/b\n\nQ2::A2\n"
+    assert.are.same({ { "flashcards/a" }, { "flashcards/a" } }, topics(text))
+  end)
+
+  it("ignores a tag in a code block", function()
+    local text = "#flashcards/a\n\n```\n#flashcards/b\n```\n\nQ::A\n"
+    assert.are.same({ { "flashcards/a" } }, topics(text))
+  end)
+
+  it("takes the first flashcard tag when no tag stands before the card", function()
+    local text = "Q1::A1\n\n#flashcards/b Q2::A2\n"
+    assert.are.same({ { "flashcards/b" }, { "flashcards/b" } }, topics(text))
+  end)
+end)
+
+describe("parser.topic_tags", function()
+  it("returns the flashcard tags of the note without #", function()
+    local text = "---\ntags: [flashcards/a, notes]\n---\n#flashcards/b/c text\n\nQ::A #flashcards #other\n"
+    assert.are.same({ "flashcards/a", "flashcards/b/c", "flashcards" }, parser.topic_tags(text, { "#flashcards" }))
+  end)
+end)

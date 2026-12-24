@@ -27,9 +27,23 @@ Run |:checkhealth| `vault-recall` to check the setup.
 ==============================================================================
 2. USAGE                                                         *:VaultRecall*
 
-:VaultRecall
+:VaultRecall [{topic}]
     Collects all due cards of the vault and opens a window with the first
     question.
+
+    With {topic}, the run takes only cards with a sub-tag of each tag in
+    |vault-recall-options| `tags`: `:VaultRecall pcie` takes the cards with
+    `#flashcards/pcie` or `#flashcards/pcie/...`. A {topic} that starts with
+    `#` is the full tag: `:VaultRecall #other/topic`. <Tab> completes the
+    topics of the vault.
+
+    A card gets its tags like in OSR:
+    1. A tag at the start of the question.
+    2. Else the tags of the last line with a flashcard tag above the card.
+    3. Else the tags in the frontmatter.
+
+    The scheduler still counts the due dates of all cards, so a topic run
+    spreads new due dates over the same days as a full run.
 
 Keys in the window (see |vault-recall-options| to change them):
 

@@ -6,6 +6,7 @@ local M = {}
 ---@field reviewed integer
 ---@field failed_count integer
 ---@field total integer
+---@field repeats integer  how often `again` put a card back
 local Queue = {}
 Queue.__index = Queue
 
@@ -49,7 +50,7 @@ function M.new(cards, today, include_new)
   for _, c in ipairs(new) do
     items[#items + 1] = c
   end
-  return setmetatable({ items = items, reviewed = 0, failed_count = 0, total = #items }, Queue)
+  return setmetatable({ items = items, reviewed = 0, failed_count = 0, total = #items, repeats = 0 }, Queue)
 end
 
 ---@return table|nil
@@ -62,6 +63,7 @@ function Queue:again()
   local c = table.remove(self.items, 1)
   if c then
     self.items[#self.items + 1] = c
+    self.repeats = self.repeats + 1
   end
 end
 
@@ -77,6 +79,15 @@ function Queue:failed()
   if table.remove(self.items, 1) then
     self.failed_count = self.failed_count + 1
   end
+end
+
+--- The step of the current card and the number of steps. Each rating is one step;
+--- a card that `again` put back counts as one more step.
+---@return integer step
+---@return integer steps
+function Queue:position()
+  local taken = self.reviewed + self.failed_count + self.repeats
+  return taken + 1, self.total + self.repeats
 end
 
 ---@return { reviewed: integer, failed: integer, left: integer, total: integer }

@@ -36,6 +36,19 @@ The plugin defines no key map. The `keys` entry above is an example for your own
 Run `:VaultRecall`. The plugin collects all due cards of the vault and opens a window with the
 first question.
 
+Run `:VaultRecall pcie` to review one topic only: the cards with the sub-tag `#flashcards/pcie` or
+deeper, such as `#flashcards/pcie/dma`. A topic that starts with `#` is the full tag. `<Tab>`
+completes the topics of the vault.
+
+A card gets its tags like in OSR:
+
+1. A tag at the start of the question, such as `#flashcards/pcie What is DMA?::...`.
+2. Else the tags of the last line with a flashcard tag above the card.
+3. Else the tags in the frontmatter.
+
+The scheduler still counts the due dates of all cards, so a topic run spreads new due dates over
+the same days as a full run.
+
 | Key       | Action |
 |-----------|--------|
 | `<Space>` | Show the answer |

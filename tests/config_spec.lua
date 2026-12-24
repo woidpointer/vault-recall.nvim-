@@ -34,3 +34,26 @@ describe("config.setup", function()
     end)
   end)
 end)
+
+describe("config.scoped_tags", function()
+  it("returns the tags unchanged without a scope", function()
+    assert.are.same({ "#flashcards" }, config.scoped_tags({ "#flashcards" }, nil))
+    assert.are.same({ "#flashcards" }, config.scoped_tags({ "#flashcards" }, ""))
+  end)
+
+  it("makes a sub-tag of each tag from a plain name", function()
+    assert.are.same({ "#flashcards/pcie" }, config.scoped_tags({ "#flashcards" }, "pcie"))
+    assert.are.same(
+      { "#flashcards/pcie", "#cards/pcie" },
+      config.scoped_tags({ "#flashcards", "#cards" }, "pcie")
+    )
+  end)
+
+  it("keeps a nested name and strips slashes at its ends", function()
+    assert.are.same({ "#flashcards/pcie/dma" }, config.scoped_tags({ "#flashcards" }, "/pcie/dma/"))
+  end)
+
+  it("takes a name with # as the full tag", function()
+    assert.are.same({ "#other/topic" }, config.scoped_tags({ "#flashcards" }, "#other/topic"))
+  end)
+end)

@@ -98,7 +98,7 @@ function M.collect(vault, opts)
   local stats = { notes = 0, cards = 0, skipped = 0 }
   for _, path in ipairs(M.files(vault, opts)) do
     stats.notes = stats.notes + 1
-    for _, card in ipairs(parser.parse(read(path) or "", { end_marker = opts.multiline_end_marker })) do
+    for _, card in ipairs(parser.parse(read(path) or "", { end_marker = opts.multiline_end_marker, tags = opts.tags })) do
       if learnable(card) then
         card.path = path
         cards[#cards + 1] = card
@@ -109,6 +109,53 @@ function M.collect(vault, opts)
   end
   stats.cards = #cards
   return cards, stats
+end
+
+--- Returns the cards whose topics hold one of `tags` or a sub-tag of it.
+---@param cards { topics: string[]|nil }[]
+---@param tags string[]  e.g. { "#flashcards/pcie" }
+---@return table[]
+function M.in_topic(cards, tags)
+  local names = {}
+  for _, t in ipairs(tags) do
+    names[#names + 1] = (t:gsub("^#", ""))
+  end
+  local out = {}
+  for _, card in ipairs(cards) do
+    local keep = false
+    for _, topic in ipairs(card.topics or {}) do
+      for _, name in ipairs(names) do
+        if topic == name or topic:sub(1, #name + 1) == name .. "/" then
+          keep = true
+        end
+      end
+    end
+    if keep then
+      out[#out + 1] = card
+    end
+  end
+  return out
+end
+
+--- Returns the sub-tags of `opts.tags` in the tagged notes, sorted: "pcie" for #flashcards/pcie.
+---@param vault string
+---@param opts vault_recall.Options
+---@return string[]
+function M.topics(vault, opts)
+  local seen = {}
+  for _, path in ipairs(M.files(vault, opts)) do
+    for _, name in ipairs(parser.topic_tags(read(path) or "", opts.tags)) do
+      for _, tag in ipairs(opts.tags) do
+        local base = tag:gsub("^#", "") .. "/"
+        if name:sub(1, #base) == base and #name > #base then
+          seen[name:sub(#base + 1)] = true
+        end
+      end
+    end
+  end
+  local out = vim.tbl_keys(seen)
+  table.sort(out)
+  return out
 end
 
 return M

@@ -226,15 +226,19 @@ local function make_block(lines, idx, kind, sep_pos)
   return card
 end
 
+local assign_topics -- defined below the tag helpers
+
 --- Returns all cards in the note text.
 --- With `end_marker` a multi-line card ends at a line with only the marker, not at an empty
 --- line (OSR setting multilineCardEndMarker).
+--- With `tags` each card gets `topics`: the flashcard tags it belongs to, without "#".
 ---@param text string
----@param opts { end_marker: string|nil }|nil
+---@param opts { end_marker: string|nil, tags: string[]|nil }|nil
 ---@return vault_recall.Card[]
 function M.parse(text, opts)
   local marker = opts and opts.end_marker or ""
   local lines = M.split_lines(text)
+  local fm_lines = { unpack(lines, 1, frontmatter_end(lines)) }
   for j = 1, frontmatter_end(lines) do
     lines[j] = ""
   end
@@ -318,6 +322,9 @@ function M.parse(text, opts)
   if kind and #idx > 0 then
     cards[#cards + 1] = make_block(lines, idx, kind, sep_pos)
   end
+  if opts and opts.tags then
+    assign_topics(cards, fm_lines, lines, opts.tags)
+  end
   return cards
 end
 
@@ -339,7 +346,15 @@ local function name_matches(value, names)
   return false
 end
 
-local function frontmatter_has_tag(lines, fm_end, names)
+--- The values of the frontmatter `tags` that match `names`, in file order.
+local function frontmatter_tags(lines, fm_end, names)
+  local out = {}
+  local function add(value)
+    value = trim(value):gsub("^[\"']", ""):gsub("[\"']$", ""):gsub("^#", "")
+    if name_matches(value, names) then
+      out[#out + 1] = value
+    end
+  end
   local in_tags = false
   for j = 2, fm_end - 1 do
     local line = lines[j]
@@ -348,19 +363,17 @@ local function frontmatter_has_tag(lines, fm_end, names)
       in_tags = key == "tags" or key == "tag"
       if in_tags and rest ~= "" then
         for value in rest:gsub("^%[", ""):gsub("%]$", ""):gmatch("[^,]+") do
-          if name_matches(value, names) then
-            return true
-          end
+          add(value)
         end
       end
     elseif in_tags then
       local item = line:match("^%s*%-%s*(.-)%s*$")
-      if item and name_matches(item, names) then
-        return true
+      if item then
+        add(item)
       end
     end
   end
-  return false
+  return out
 end
 
 local function body_has_tag(lines, from, tags)
@@ -392,10 +405,122 @@ end
 function M.has_tag(text, tags)
   local lines = M.split_lines(text)
   local fm_end = frontmatter_end(lines)
-  if fm_end > 0 and frontmatter_has_tag(lines, fm_end, tag_names(tags)) then
+  if fm_end > 0 and #frontmatter_tags(lines, fm_end, tag_names(tags)) > 0 then
     return true
   end
   return body_has_tag(lines, fm_end + 1, tags)
+end
+
+--- The tags of a body line, without "#". A tag starts the line or follows a space.
+local function line_tags(line)
+  local out = {}
+  for s, name in line:gmatch("()#([^%s#]+)") do
+    if s == 1 or line:sub(s - 1, s - 1):match("%s") then
+      name = name:gsub("[%.,;:!?%)%]\"']+$", "")
+      if name ~= "" then
+        out[#out + 1] = name
+      end
+    end
+  end
+  return out
+end
+
+--- Calls fn(i, line) for each body line outside a fenced code block.
+local function each_text_line(lines, from, fn)
+  local fence
+  for i = from, #lines do
+    local line = lines[i]
+    if fence then
+      if starts_with(line, fence) then
+        fence = nil
+      end
+    elseif starts_with(line, "```") or starts_with(line, "~~~") then
+      fence = line:match("^[`~]+")
+    else
+      fn(i, line)
+    end
+  end
+end
+
+local function matching(list, names)
+  local out = {}
+  for _, name in ipairs(list) do
+    if name_matches(name, names) then
+      out[#out + 1] = name
+    end
+  end
+  return out
+end
+
+--- Sets `card.topics` like OSR (note-question-parser.ts:333-370):
+--- 1. a tag at the start of the question,
+--- 2. else the flashcard tags of the last tag line above the card that is not part of a card,
+--- 3. else the flashcard tags of the frontmatter,
+--- 4. else the first flashcard tag of the note.
+assign_topics = function(cards, fm_lines, lines, tags)
+  local names = tag_names(tags)
+  local fm_end = #fm_lines
+  local fm = fm_end > 0 and frontmatter_tags(fm_lines, fm_end, names) or {}
+
+  local in_card = {}
+  for _, c in ipairs(cards) do
+    for i = c.first, c.last do
+      in_card[i] = true
+    end
+  end
+
+  local tag_lines, first = {}, fm[1]
+  each_text_line(lines, fm_end + 1, function(i, line)
+    local found = matching(line_tags(line), names)
+    if #found > 0 then
+      first = first or found[1]
+      if not in_card[i] then
+        tag_lines[#tag_lines + 1] = { line = i, names = found }
+      end
+    end
+  end)
+
+  for _, c in ipairs(cards) do
+    local own = lines[c.first]:match("^%s*#([^%s#]+)")
+    if own then
+      c.topics = { own }
+    else
+      local topics = #fm > 0 and fm or nil
+      for k = #tag_lines, 1, -1 do
+        if tag_lines[k].line < c.first then
+          topics = tag_lines[k].names
+          break
+        end
+      end
+      c.topics = topics or (first and { first }) or {}
+    end
+  end
+end
+
+--- All flashcard tags of the note, without "#", in file order and without repeats.
+---@param text string
+---@param tags string[]
+---@return string[]
+function M.topic_tags(text, tags)
+  local names = tag_names(tags)
+  local lines = M.split_lines(text)
+  local fm_end = frontmatter_end(lines)
+  local out, seen = {}, {}
+  local function add(list)
+    for _, name in ipairs(list) do
+      if not seen[name] then
+        seen[name] = true
+        out[#out + 1] = name
+      end
+    end
+  end
+  if fm_end > 0 then
+    add(frontmatter_tags(lines, fm_end, names))
+  end
+  each_text_line(lines, fm_end + 1, function(_, line)
+    add(matching(line_tags(line), names))
+  end)
+  return out
 end
 
 local function format_number(x)

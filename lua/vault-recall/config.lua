@@ -51,6 +51,27 @@ local function validate(o)
   })
 end
 
+--- Narrows the card tags to one topic for a single run.
+--- A plain name becomes a sub-tag of each tag: "pcie" -> "#flashcards/pcie".
+--- A name that starts with "#" is the full tag.
+---@param tags string[]
+---@param scope string|nil
+---@return string[]
+function M.scoped_tags(tags, scope)
+  if scope == nil or scope == "" then
+    return tags
+  end
+  if scope:sub(1, 1) == "#" then
+    return { scope }
+  end
+  local name = scope:gsub("^/+", ""):gsub("/+$", "")
+  local out = {}
+  for _, tag in ipairs(tags) do
+    table.insert(out, tag .. "/" .. name)
+  end
+  return out
+end
+
 ---@param user table|nil
 ---@return vault_recall.Options
 function M.setup(user)

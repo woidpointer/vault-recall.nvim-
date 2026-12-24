@@ -55,11 +55,11 @@ function Session:render()
   vim.bo[self.buf].modifiable = false
 
   local k = self.opts.keys
-  local c = self.queue:counts()
+  local step, steps = self.queue:position()
   local footer = self.revealed and HINT_SHOWN:format(k.again, k.hard, k.good, k.easy, k.edit, k.quit)
     or HINT_HIDDEN:format(k.reveal, k.edit, k.quit)
   vim.api.nvim_win_set_config(self.win, {
-    title = string.format(" %d/%d  %s ", c.total - c.left + 1, c.total, vim.fn.fnamemodify(card.path, ":t:r")),
+    title = string.format(" %d/%d  %s ", step, steps, vim.fn.fnamemodify(card.path, ":t:r")),
     title_pos = "center",
     footer = footer,
     footer_pos = "center",

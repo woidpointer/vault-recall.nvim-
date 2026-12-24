@@ -65,3 +65,20 @@ describe("scan.collect with an end marker", function()
     config.setup()
   end)
 end)
+
+describe("scan.in_topic", function()
+  local function card(...)
+    return { topics = { ... } }
+  end
+
+  it("keeps the cards with the tag or a sub-tag of it", function()
+    local cards = { card("flashcards/pcie"), card("flashcards/pcie/dma"), card("flashcards/pciex"), card("flashcards") }
+    local got = scan.in_topic(cards, { "#flashcards/pcie" })
+    assert.are.same({ cards[1], cards[2] }, got)
+  end)
+
+  it("keeps a card when one of its topics matches", function()
+    local cards = { card("flashcards/a", "flashcards/b") }
+    assert.are.same(cards, scan.in_topic(cards, { "#flashcards/b" }))
+  end)
+end)
